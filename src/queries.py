@@ -1,155 +1,172 @@
-from typing import List, Optional
+import os
+
 import duckdb
 import polars as pl
+import streamlit as st
+
+DATA_GLOB = os.getenv("CRIME_DATA_GLOB", "data/processed/chicago_crimes/year=*/data.parquet")
+SRC = f"read_parquet('{DATA_GLOB}', hive_partitioning=true)"
+YEAR_MIN = 2001
 
 
-def _execute_to_polars(con: duckdb.DuckDBPyConnection, sql: str) -> pl.DataFrame:
-    """Helper konversi kueri SQL DuckDB ke Polars DataFrame yang kompatibel lintas versi DuckDB."""
+def _where(year_range, districts, types, arrest, domestic):
+    conds = ["year BETWEEN ? AND ?"]
+    params = [int(year_range[0]), int(year_range[1])]
+    if districts:
+        conds.append("list_contains(?, district)")
+        params.append([int(d) for d in districts])
+    if types:
+        conds.append("list_contains(?, primary_type)")
+        params.append(list(types))
+    if arrest is not None:
+        conds.append("arrest = ?")
+        params.append(bool(arrest))
+    if domestic is not None:
+        conds.append("domestic = ?")
+        params.append(bool(domestic))
+    return " AND ".join(conds), params
+
+
+def _run(sql, params):
+    con = duckdb.connect()
     try:
-        return con.sql(sql).pl()
-    except (AttributeError, Exception):
-        return pl.from_arrow(con.execute(sql).arrow())
+        return con.execute(sql, params).df()
+    finally:
+        con.close()
 
 
-def query_ringkasan_wilayah(con: duckdb.DuckDBPyConnection, table_name: str = "transaksi") -> pl.DataFrame:
-    """Melakukan agregasi metrik data berdasarkan wilayah menggunakan DuckDB in-process.
-
-    Args:
-        con: Koneksi database DuckDB aktif.
-        table_name: Nama tabel atau path file Parquet.
-
-    Returns:
-        pl.DataFrame: DataFrame Polars berisi ringkasan agregasi per wilayah.
-    """
-    sql = f"""
-        SELECT
-            wilayah,
-            COUNT(*) AS total_transaksi,
-            ROUND(AVG(nilai_metrik), 2) AS rata_rata_metrik,
-            ROUND(MIN(nilai_metrik), 2) AS nilai_minimum,
-            ROUND(MAX(nilai_metrik), 2) AS nilai_maksimum,
-            ROUND(SUM(nilai_metrik), 2) AS total_metrik
-        FROM {table_name}
-        GROUP BY wilayah
-        ORDER BY total_transaksi DESC;
-    """
-    return _execute_to_polars(con, sql)
+@st.cache_data(ttl=3600)
+def get_year_bounds():
+    df = _run(f"SELECT MIN(year) AS y0, MAX(year) AS y1 FROM {SRC}", [])
+    return int(df.iloc[0]["y0"]), int(df.iloc[0]["y1"])
 
 
-def query_agregasi_temporal(
-    con: duckdb.DuckDBPyConnection,
-    table_name: str = "transaksi",
-    time_col: str = "tanggal",
-    interval: str = "1 DAY"
-) -> pl.DataFrame:
-    """Melakukan windowing agregasi waktu menggunakan DuckDB.
-
-    Args:
-        con: Koneksi DuckDB aktif.
-        table_name: Nama tabel atau file Parquet.
-        time_col: Nama kolom bertipe tanggal/waktu.
-        interval: Interval truncating waktu (misal '1 DAY', '1 MONTH').
-
-    Returns:
-        pl.DataFrame: Deret waktu hasil agregasi.
-    """
-    sql = f"""
-        SELECT
-            date_trunc('{interval.split()[-1].lower()}', {time_col}) AS periode_waktu,
-            COUNT(*) AS volume,
-            ROUND(AVG(nilai_metrik), 2) AS rata_nilai,
-            ROUND(SUM(nilai_metrik), 2) AS total_nilai
-        FROM {table_name}
-        GROUP BY 1
-        ORDER BY 1 ASC;
-    """
-    return _execute_to_polars(con, sql)
+@st.cache_data(ttl=3600)
+def get_primary_types():
+    df = _run(
+        f"SELECT primary_type, COUNT(*) AS n FROM {SRC} "
+        f"WHERE primary_type IS NOT NULL GROUP BY 1 ORDER BY n DESC",
+        [],
+    )
+    return df["primary_type"].tolist()
 
 
-def query_distribusi_kategori(con: duckdb.DuckDBPyConnection, table_name: str = "transaksi") -> pl.DataFrame:
-    """Menghitung sebaran frekuensi dan kontribusi persentase per kategori data."""
-    sql = f"""
-        WITH hitung_total AS (
-            SELECT COUNT(*) AS grand_total FROM {table_name}
+@st.cache_data(ttl=3600)
+def get_data_end():
+    df = _run(f"SELECT MAX(datetime) AS d FROM {SRC}", [])
+    return df.iloc[0]["d"]
+
+
+@st.cache_data(ttl=3600, max_entries=64)
+def get_kpi(year_range, districts=(), types=(), arrest=None, domestic=None):
+    where, params = _where(year_range, districts, types, arrest, domestic)
+    row = _run(
+        f"SELECT COUNT(*) AS total, AVG(arrest::INT) AS arrest_rate, "
+        f"AVG(domestic::INT) AS domestic_rate FROM {SRC} WHERE {where}",
+        params,
+    ).iloc[0]
+
+    top = {}
+    for col in ("primary_type", "district"):
+        t = _run(
+            f"SELECT {col} AS v FROM {SRC} WHERE {where} AND {col} IS NOT NULL "
+            f"GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1",
+            params,
         )
-        SELECT
-            t.kategori,
-            COUNT(*) AS jumlah_item,
-            ROUND(COUNT(*) * 100.0 / h.grand_total, 2) AS persentase_kontribusi,
-            ROUND(AVG(t.nilai_metrik), 2) AS rata_rata
-        FROM {table_name} t, hitung_total h
-        GROUP BY t.kategori, h.grand_total
-        ORDER BY jumlah_item DESC;
-    """
-    return _execute_to_polars(con, sql)
+        top[col] = None if t.empty else t.iloc[0]["v"]
+
+    total = int(row["total"])
+    span = year_range[1] - year_range[0] + 1
+    prev = (year_range[0] - span, year_range[1] - span)
+    yoy = None
+    if prev[0] >= YEAR_MIN:
+        pw, pp = _where(prev, districts, types, arrest, domestic)
+        prev_total = int(_run(f"SELECT COUNT(*) AS n FROM {SRC} WHERE {pw}", pp).iloc[0]["n"])
+        if prev_total:
+            yoy = (total - prev_total) / prev_total * 100
+
+    return {
+        "total": total,
+        "yoy_pct": yoy,
+        "arrest_rate": float(row["arrest_rate"]) * 100 if total else 0.0,
+        "domestic_rate": float(row["domestic_rate"]) * 100 if total else 0.0,
+        "top_type": top["primary_type"],
+        "top_district": top["district"],
+    }
 
 
-def query_top_n(
-    con: duckdb.DuckDBPyConnection,
-    table_name: str = "transaksi",
-    group_col: str = "wilayah",
-    metric_col: str = "nilai_metrik",
-    n: int = 10
-) -> pl.DataFrame:
-    """Mengambil Top-N grup berdasarkan jumlah agregat tertentu."""
-    sql = f"""
-        SELECT
-            {group_col},
-            COUNT(*) AS total_frekuensi,
-            ROUND(SUM({metric_col}), 2) AS akumulasi_metrik
-        FROM {table_name}
-        GROUP BY {group_col}
-        ORDER BY akumulasi_metrik DESC
-        LIMIT {n};
-    """
-    return _execute_to_polars(con, sql)
+@st.cache_data(ttl=3600, max_entries=64)
+def get_monthly_trend(year_range, districts=(), types=(), arrest=None, domestic=None):
+    where, params = _where(year_range, districts, types, arrest, domestic)
+    df = _run(
+        f"SELECT date_trunc('month', datetime) AS month, COUNT(*) AS cases "
+        f"FROM {SRC} WHERE {where} GROUP BY 1 ORDER BY 1",
+        params,
+    )
+    end = get_data_end()
+    if not end.is_month_end:
+        df = df[df["month"] < end.to_period("M").to_timestamp()]
+    out = pl.from_pandas(df).with_columns(pl.col("cases").rolling_mean(12).alias("ma12"))
+    return out.to_pandas()
 
 
-
-def hitung_moving_average_polars(
-    df: pl.DataFrame,
-    col_name: str = "rata_nilai",
-    window_size: int = 7
-) -> pl.DataFrame:
-    """Menghitung rata-rata bergerak (moving average) menggunakan Polars Expressions.
-
-    Args:
-        df: DataFrame input dengan kolom terurut.
-        col_name: Nama kolom numerik target.
-        window_size: Ukuran jendela geser (misal 7 hari).
-
-    Returns:
-        pl.DataFrame: DataFrame dengan kolom baru berisi nilai moving average.
-    """
-    return df.with_columns(
-        pl.col(col_name)
-        .rolling_mean(window_size=window_size)
-        .round(2)
-        .alias(f"ma_{window_size}d")
+@st.cache_data(ttl=3600, max_entries=64)
+def get_hour_heatmap(year_range, districts=(), types=(), arrest=None, domestic=None):
+    where, params = _where(year_range, districts, types, arrest, domestic)
+    return _run(
+        f"SELECT isodow(datetime) AS dow, hour(datetime) AS hour, COUNT(*) AS cases "
+        f"FROM {SRC} WHERE {where} GROUP BY 1, 2 ORDER BY 1, 2",
+        params,
     )
 
 
-def deteksi_anomali_iqr_polars(
-    df: pl.DataFrame,
-    col_name: str = "nilai_metrik",
-    multiplier: float = 1.5
-) -> pl.DataFrame:
-    """Mendeteksi data pencilan (outlier) menggunakan metode Interquartile Range (IQR) di Polars.
+@st.cache_data(ttl=3600, max_entries=64)
+def get_type_arrest_gap(year_range, districts=(), types=(), arrest=None, domestic=None, top_n=10):
+    where, params = _where(year_range, districts, types, arrest, domestic)
+    return _run(
+        f"SELECT primary_type, COUNT(*) AS cases, AVG(arrest::INT) * 100 AS arrest_rate "
+        f"FROM {SRC} WHERE {where} GROUP BY 1 ORDER BY cases DESC LIMIT {int(top_n)}",
+        params,
+    )
 
-    Args:
-        df: DataFrame input.
-        col_name: Nama kolom numerik.
-        multiplier: Faktor pengali IQR (default 1.5).
 
-    Returns:
-        pl.DataFrame: DataFrame dengan kolom boolean 'is_outlier'.
-    """
-    q1 = df[col_name].quantile(0.25)
-    q3 = df[col_name].quantile(0.75)
-    iqr = q3 - q1
-    lower_bound = q1 - (multiplier * iqr)
-    upper_bound = q3 + (multiplier * iqr)
+@st.cache_data(ttl=3600, max_entries=64)
+def get_daily_by_district(year_range, districts=(), types=(), arrest=None, domestic=None):
+    where, params = _where(year_range, districts, types, arrest, domestic)
+    return _run(
+        f"SELECT CAST(date_trunc('day', datetime) AS DATE) AS day, district, COUNT(*) AS cases "
+        f"FROM {SRC} WHERE {where} AND district IS NOT NULL GROUP BY 1, 2",
+        params,
+    )
 
-    return df.with_columns(
-        ((pl.col(col_name) < lower_bound) | (pl.col(col_name) > upper_bound)).alias("is_outlier")
+
+@st.cache_data(ttl=3600, max_entries=64)
+def get_spatial_grid(year_range, districts=(), types=(), arrest=None, domestic=None, limit=5000):
+    where, params = _where(year_range, districts, types, arrest, domestic)
+    return _run(
+        f"SELECT ROUND(latitude, 3) AS lat, ROUND(longitude, 3) AS lon, COUNT(*) AS cases "
+        f"FROM {SRC} WHERE {where} GROUP BY 1, 2 ORDER BY cases DESC LIMIT {int(limit)}",
+        params,
+    )
+
+
+@st.cache_data(ttl=3600, max_entries=64)
+def get_top_community(year_range, districts=(), types=(), arrest=None, domestic=None, top_n=10):
+    where, params = _where(year_range, districts, types, arrest, domestic)
+    return _run(
+        f"SELECT community_area, COUNT(*) AS cases FROM {SRC} "
+        f"WHERE {where} AND community_area IS NOT NULL "
+        f"GROUP BY 1 ORDER BY cases DESC LIMIT {int(top_n)}",
+        params,
+    )
+
+
+@st.cache_data(ttl=3600, max_entries=64)
+def get_top_location(year_range, districts=(), types=(), arrest=None, domestic=None, top_n=10):
+    where, params = _where(year_range, districts, types, arrest, domestic)
+    return _run(
+        f"SELECT location_description, COUNT(*) AS cases FROM {SRC} "
+        f"WHERE {where} AND location_description IS NOT NULL "
+        f"GROUP BY 1 ORDER BY cases DESC LIMIT {int(top_n)}",
+        params,
     )
