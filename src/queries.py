@@ -30,6 +30,7 @@ def _where(year_range, districts, types, arrest, domestic):
 def _run(sql, params):
     con = duckdb.connect()
     try:
+        con.execute("SET memory_limit='320MB'; SET threads=1;")
         return con.execute(sql, params).df()
     finally:
         con.close()
