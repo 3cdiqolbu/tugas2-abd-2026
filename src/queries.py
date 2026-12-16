@@ -4,7 +4,10 @@ import duckdb
 import polars as pl
 import streamlit as st
 
-DATA_GLOB = os.getenv("CRIME_DATA_GLOB", "data/processed/chicago_crimes/year=*/data.parquet")
+DATA_GLOB = os.getenv(
+    "CRIME_DATA_GLOB",
+    "hf://datasets/3cdiqolbu/chicago-crime-clean/chicago_crimes/year=*/data.parquet",
+)
 SRC = f"read_parquet('{DATA_GLOB}', hive_partitioning=true)"
 YEAR_MIN = 2001
 
@@ -27,12 +30,13 @@ def _where(year_range, districts, types, arrest, domestic):
     return " AND ".join(conds), params
 
 
-def _run(sql, params):
+@st.cache_resource
+def _get_connection():
     con = duckdb.connect()
-    try:
-        return con.execute(sql, params).df()
-    finally:
-        con.close()
+    con.execute(
+        "SET memory_limit='600MB'; SET threads=2; SET enable_object_cache=true;"
+    )
+    return con
 
 
 @st.cache_data(ttl=3600)
@@ -55,6 +59,13 @@ def get_primary_types():
 def get_data_end():
     df = _run(f"SELECT MAX(datetime) AS d FROM {SRC}", [])
     return df.iloc[0]["d"]
+
+def _run(sql, params):
+    cur = _get_connection().cursor()
+    try:
+        return cur.execute(sql, params).df()
+    finally:
+        cur.close()
 
 
 @st.cache_data(ttl=3600, max_entries=64)
