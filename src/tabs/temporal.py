@@ -25,11 +25,12 @@ def _trend(filters):
         )
     )
     fig.update_layout(
-        xaxis=dict(rangeslider=dict(visible=True)),
+        title="Tren Jumlah Kasus Bulanan",
+        xaxis=dict(title="Bulan", rangeslider=dict(visible=True)),
         yaxis_title="Jumlah kasus",
-        legend=dict(orientation="h", y=1.12),
-        margin=dict(l=10, r=10, t=30, b=10),
-        height=420,
+        legend=dict(orientation="h", x=1, xanchor="right", y=1.02, yanchor="bottom"),
+        margin=dict(l=10, r=10, t=70, b=10),
+        height=450,
     )
     show(fig)
 
@@ -50,19 +51,11 @@ def _heatmap(filters):
         y=DAYS,
         aspect="auto",
         color_continuous_scale="YlOrRd",
-        labels=dict(x="Jam", y="Hari", color="Kasus"),
+        labels=dict(x="Jam kejadian", y="Hari", color="Kasus"),
+        title="Heatmap Jumlah Kasus berdasarkan Hari dan Jam",
     )
-    fig.update_layout(margin=dict(l=10, r=10, t=10, b=10), height=380)
+    fig.update_layout(margin=dict(l=10, r=10, t=60, b=10), height=400)
     show(fig)
-
-    masked = pivot.copy()
-    masked[[0, 12]] = 0
-    dow, hour = divmod(int(masked.values.argmax()), 24)
-    st.caption(
-        f"Waktu paling rawan di luar pukul 00.00 dan 12.00: {DAYS[dow]} pukul {hour:02d}.00. "
-        "Pukul 00.00 dan 12.00 dikecualikan karena diduga sering terisi sebagai waktu "
-        "default ketika jam kejadian tidak diketahui."
-    )
 
 
 def render(filters):
