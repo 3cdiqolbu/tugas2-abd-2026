@@ -2,7 +2,7 @@ import streamlit as st
 
 from src import queries as q
 from src.filters import sidebar_filters
-from src.tabs import distribution, spatial, table, temporal
+from src.tabs import distribution, insights, spatial, table, temporal
 from src.tabs.common import fmt_int, fmt_pct
 
 st.set_page_config(
@@ -48,10 +48,19 @@ def main():
     )
     with tab1:
         temporal.render(filters)
+        st.subheader("Insight")
+        insights.trend(filters)
+        insights.seasonality(filters)
+        insights.peak_time(filters)
     with tab2:
         distribution.render(filters)
+        st.subheader("Insight")
+        insights.arrest_gap(filters)
+        insights.district_load(filters)
     with tab3:
         spatial.render(filters)
+        st.subheader("Insight")
+        insights.spatial(filters)
     with tab4:
         table.render(filters)
 
