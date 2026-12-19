@@ -1,0 +1,55 @@
+{
+  "title": "Prediksi peluang penangkapan",
+  "description": "Model HistGradientBoostingClassifier (class_weight=balanced) memprediksi peluang penangkapan (arrest) dari 8 fitur konteks kejadian. Dilatih secara kronologis pada data 2020-2023 (907,526 kasus) dan dievaluasi pada data 2024 (126,913 kasus) untuk mencegah data leakage.",
+  "metrics": {
+    "accuracy": 0.7712,
+    "precision": 0.3375,
+    "recall": 0.7742,
+    "f1": 0.4701,
+    "roc_auc": 0.8662
+  },
+  "feature_importance": [
+    {
+      "feature": "Jenis kejahatan",
+      "importance": 0.7031
+    },
+    {
+      "feature": "Jenis lokasi kejadian",
+      "importance": 0.2329
+    },
+    {
+      "feature": "Kasus domestik",
+      "importance": 0.0303
+    },
+    {
+      "feature": "Area komunitas",
+      "importance": 0.0184
+    },
+    {
+      "feature": "Jam kejadian",
+      "importance": 0.0089
+    },
+    {
+      "feature": "Distrik kepolisian",
+      "importance": 0.0034
+    },
+    {
+      "feature": "Bulan kejadian",
+      "importance": 0.0027
+    },
+    {
+      "feature": "Hari dalam minggu",
+      "importance": 0.0003
+    }
+  ],
+  "confusion_matrix": [
+    [
+      84996,
+      25282
+    ],
+    [
+      3756,
+      12879
+    ]
+  ]
+}
