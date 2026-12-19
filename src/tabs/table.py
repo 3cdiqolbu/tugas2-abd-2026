@@ -3,6 +3,7 @@ import inspect
 import streamlit as st
 
 from src import queries as q
+from src.tabs.common import fmt_int
 
 _HAS_WIDTH = "width" in inspect.signature(st.dataframe).parameters
 
@@ -36,8 +37,9 @@ def render(filters):
     col_info, col_btn = st.columns([3, 1])
     with col_info:
         st.caption(
-            f"Total {len(display_df):,} baris agregasi "
-            f"({int(display_df['total_kasus'].sum()):,} kasus terhitung)."
+            f"Total {fmt_int(len(display_df))} baris agregasi "
+            f"({fmt_int(display_df['total_kasus'].sum())} kasus terhitung). "
+            "Tabel dan unduhan hanya berisi data agregat, bukan data per kejadian."
         )
     with col_btn:
         csv_bytes = display_df.to_csv(index=False).encode("utf-8")
