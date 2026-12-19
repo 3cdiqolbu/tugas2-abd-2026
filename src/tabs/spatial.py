@@ -22,12 +22,13 @@ def _density_map(filters):
         map_style="open-street-map",
         color_continuous_scale="YlOrRd",
         labels=dict(lat="Lintang", lon="Bujur", cases="Kasus"),
+        title="Peta Kepadatan Kejadian Kriminal di Chicago",
     )
-    fig.update_layout(margin=dict(l=0, r=0, t=10, b=0), height=460)
+    fig.update_layout(margin=dict(l=0, r=0, t=50, b=0), height=480)
     show(fig)
     st.caption(
         f"Menampilkan hingga {len(df):,} titik grid koordinat (pembulatan 3 desimal) "
-        "dengan kepadatan kasus tertinggi."
+        "dengan kepadatan kasus tertinggi.".replace(",", ".")
     )
 
 
@@ -49,14 +50,15 @@ def _top_community(filters):
         color="cases",
         color_continuous_scale="Blues",
         labels=dict(cases="Jumlah kasus", area_label="Community Area"),
+        title="Top 10 Community Area dengan Kasus Terbanyak",
     )
     fig.update_traces(texttemplate="%{text:,}", textposition="outside", cliponaxis=False)
     fig.update_layout(
         coloraxis_showscale=False,
         xaxis_title="Jumlah kasus",
-        yaxis_title="",
-        margin=dict(l=10, r=55, t=10, b=10),
-        height=380,
+        yaxis_title="Community Area",
+        margin=dict(l=10, r=55, t=60, b=10),
+        height=400,
     )
     show(fig)
 
@@ -78,14 +80,15 @@ def _top_location(filters):
         color="cases",
         color_continuous_scale="Teal",
         labels=dict(cases="Jumlah kasus", location_description="Lokasi kejadian"),
+        title="Top 10 Jenis Lokasi Kejadian",
     )
     fig.update_traces(texttemplate="%{text:,}", textposition="outside", cliponaxis=False)
     fig.update_layout(
         coloraxis_showscale=False,
         xaxis_title="Jumlah kasus",
-        yaxis_title="",
-        margin=dict(l=10, r=55, t=10, b=10),
-        height=380,
+        yaxis_title="Lokasi kejadian",
+        margin=dict(l=10, r=55, t=60, b=10),
+        height=400,
     )
     show(fig)
 
