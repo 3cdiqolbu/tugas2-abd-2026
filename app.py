@@ -2,7 +2,7 @@ import streamlit as st
 
 from src import queries as q
 from src.filters import sidebar_filters
-from src.tabs import distribution, insights, spatial, table, temporal
+from src.tabs import distribution, insights, model, spatial, table, temporal
 from src.tabs.common import fmt_int, fmt_pct
 
 st.set_page_config(
@@ -43,8 +43,8 @@ def main():
         )
         st.stop()
 
-    tab1, tab2, tab3, tab4 = st.tabs(
-        ["Tren temporal", "Distribusi dan penindakan", "Peta spasial", "Tabel data"]
+    tab1, tab2, tab3, tab4, tab5 = st.tabs(
+        ["Tren temporal", "Distribusi dan penindakan", "Peta spasial", "Tabel data", "Model prediksi"]
     )
     with tab1:
         temporal.render(filters)
@@ -63,6 +63,8 @@ def main():
         insights.spatial(filters)
     with tab4:
         table.render(filters)
+    with tab5:
+        model.render(filters)
 
 
 main()
