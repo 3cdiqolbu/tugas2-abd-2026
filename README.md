@@ -48,7 +48,7 @@ DuckDB In-Process Query Engine (partition pruning & agregasi langsung dari Parqu
         │
         ├──▶ Dashboard Streamlit (5 tab analitik + filter sidebar, seluruh output agregat)
         └──▶ Training Offline (src/train.py -> models/model_report.json)
-
+```
 
 ---
 
@@ -60,7 +60,7 @@ Insight berikut dihasilkan dashboard dengan filter tahun 2019–2023 (semua kate
 2. **Pola musiman (Tab 1).** Rata-rata kasus tertinggi jatuh pada bulan Juli (21.730 kasus per bulan) dan terendah pada Februari (16.479), selisih 31,9%.
 3. **Hari dan jam rawan (Tab 1, heatmap).** Di luar pukul 00.00 dan 12.00 (yang diduga sering terisi sebagai waktu default ketika jam kejadian tidak diketahui), kasus terbanyak terjadi pada Jumat pukul 15.00 (9.638 kasus), dan Jumat juga hari dengan total kasus tertinggi.
 4. **Kesenjangan penindakan (Tab 2, bar chart arrest rate).** Theft adalah kategori dengan kasus terbanyak (252.110) tetapi arrest rate hanya 6,1%, dibanding rata-rata keseluruhan 14,9%. Di antara 10 kategori teratas, arrest rate terendah adalah Deceptive Practice (2,9%) dan tertinggi Weapons Violation (62,4%).
-5. **Beban insiden per distrik (Tab 2, box plot).** [salin teks Insight 5 dari dashboard setelah perbaikan]
+5. **Beban insiden per distrik (Tab 2, box plot).** Distrik 6 memiliki median insiden harian tertinggi (40 kasus per hari), sedangkan Distrik 20 terendah (12). Distrik yang menyumbang kurang dari 0,5% total kasus dikecualikan karena datanya terlalu sedikit untuk dibandingkan. Distrik dengan beban harian tertinggi menjadi prioritas alokasi patroli, dan titik di luar kotak pada box plot menandai hari dengan lonjakan insiden.
 6. **Area dan lokasi rawan (Tab 3, peta dan bar chart).** Community Area 25 mencatat kasus terbanyak (63.485 kasus, 5,4% dari total terfilter), dan jenis lokasi yang paling sering adalah Street (26,0%).
 7. **Faktor penentu penangkapan (Tab 5, model).** Model mencapai ROC-AUC 0,8662 pada data uji (2024). Fitur yang paling berpengaruh adalah Jenis kejahatan (70,3%). Recall 77,4% berarti model berhasil mendeteksi sebanyak itu dari kasus yang benar-benar berujung penangkapan. Precision hanya 33,8%, sehingga hasil ini lebih tepat dipakai untuk memahami faktor penentu penindakan daripada sebagai dasar keputusan per kasus.
 
