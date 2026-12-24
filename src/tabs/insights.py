@@ -91,16 +91,20 @@ def district_load(filters):
     df = q.get_daily_by_district(**filters)
     if df.empty:
         return
-    med = df.groupby("district")["cases"].median().sort_values(ascending=False)
-    if len(med) < 2:
+    stats = df.groupby("district")["cases"].agg(median="median", total="sum")
+    stats["share"] = stats["total"] / stats["total"].sum()
+    stats = stats[stats["share"] >= 0.005].sort_values("median", ascending=False)
+    if len(stats) < 2:
         return
     insight(
         "Insight 5: Beban insiden per distrik",
-        f"Distrik {int(med.index[0])} memiliki median insiden harian tertinggi "
-        f"({fmt_int(med.iloc[0])} kasus per hari), sedangkan Distrik {int(med.index[-1])} "
-        f"terendah ({fmt_int(med.iloc[-1])}). Distrik dengan beban harian tertinggi menjadi "
-        "prioritas alokasi patroli, dan titik di luar kotak pada box plot menandai hari "
-        "dengan lonjakan insiden.",
+        f"Distrik {int(stats.index[0])} memiliki median insiden harian tertinggi "
+        f"({fmt_int(stats['median'].iloc[0])} kasus per hari), sedangkan Distrik "
+        f"{int(stats.index[-1])} terendah ({fmt_int(stats['median'].iloc[-1])}). "
+        "Distrik yang menyumbang kurang dari 0,5% total kasus dikecualikan karena "
+        "datanya terlalu sedikit untuk dibandingkan. Distrik dengan beban harian "
+        "tertinggi menjadi prioritas alokasi patroli, dan titik di luar kotak pada "
+        "box plot menandai hari dengan lonjakan insiden.",
     )
 
 
