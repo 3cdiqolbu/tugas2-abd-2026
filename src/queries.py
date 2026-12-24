@@ -4,12 +4,29 @@ import duckdb
 import polars as pl
 import streamlit as st
 
-DATA_GLOB = os.getenv(
-    "CRIME_DATA_GLOB",
-    "hf://datasets/3cdiqolbu/chicago-crime-clean/chicago_crimes/year=*/data.parquet",
-)
-SRC = f"read_parquet('{DATA_GLOB}', hive_partitioning=true)"
+HF_BASE = "hf://datasets/3cdiqolbu/chicago-crime-clean/chicago_crimes"
+FIRST_YEAR = 2001
+LAST_YEAR = 2024
+
+CUSTOM_GLOB = os.getenv("CRIME_DATA_GLOB")
+DATA_GLOB = CUSTOM_GLOB or f"{HF_BASE}/year=*/data.parquet"
 YEAR_MIN = 2001
+
+
+def _build_src():
+    if CUSTOM_GLOB:
+        return f"read_parquet('{CUSTOM_GLOB}', hive_partitioning=true)"
+    files = ", ".join(
+        f"'{HF_BASE}/year={y}/data.parquet'" for y in range(FIRST_YEAR, LAST_YEAR + 1)
+    )
+    return f"read_parquet([{files}], hive_partitioning=true)"
+
+
+SRC = _build_src()
+
+
+def _is_hf_src():
+    return not CUSTOM_GLOB and HF_BASE in SRC
 
 
 def _where(year_range, districts, types, arrest, domestic):
@@ -33,14 +50,43 @@ def _where(year_range, districts, types, arrest, domestic):
 @st.cache_resource
 def _get_connection():
     con = duckdb.connect()
-    con.execute(
-        "SET memory_limit='600MB'; SET threads=2; SET enable_object_cache=true;"
-    )
+    settings = [
+        "SET memory_limit='600MB'",
+        "SET threads=2",
+        "SET enable_object_cache=true",
+        "SET enable_http_metadata_cache=true",
+        "SET http_retries=6",
+        "SET http_retry_wait_ms=500",
+        "SET http_retry_backoff=2",
+    ]
+    for stmt in settings:
+        try:
+            con.execute(stmt)
+        except duckdb.Error:
+            pass
+    token = os.getenv("HF_TOKEN")
+    if token:
+        try:
+            con.execute(
+                f"CREATE OR REPLACE SECRET hf_token (TYPE huggingface, TOKEN '{token}')"
+            )
+        except duckdb.Error:
+            pass
     return con
+
+
+def _run(sql, params):
+    cur = _get_connection().cursor()
+    try:
+        return cur.execute(sql, params).df()
+    finally:
+        cur.close()
 
 
 @st.cache_data(ttl=3600)
 def get_year_bounds():
+    if _is_hf_src():
+        return FIRST_YEAR, LAST_YEAR
     df = _run(f"SELECT MIN(year) AS y0, MAX(year) AS y1 FROM {SRC}", [])
     return int(df.iloc[0]["y0"]), int(df.iloc[0]["y1"])
 
@@ -57,15 +103,9 @@ def get_primary_types():
 
 @st.cache_data(ttl=3600)
 def get_data_end():
-    df = _run(f"SELECT MAX(datetime) AS d FROM {SRC}", [])
+    cond = f" WHERE year = {LAST_YEAR}" if _is_hf_src() else ""
+    df = _run(f"SELECT MAX(datetime) AS d FROM {SRC}{cond}", [])
     return df.iloc[0]["d"]
-
-def _run(sql, params):
-    cur = _get_connection().cursor()
-    try:
-        return cur.execute(sql, params).df()
-    finally:
-        cur.close()
 
 
 @st.cache_data(ttl=3600, max_entries=64)
@@ -92,7 +132,9 @@ def get_kpi(year_range, districts=(), types=(), arrest=None, domestic=None):
     yoy = None
     if prev[0] >= YEAR_MIN:
         pw, pp = _where(prev, districts, types, arrest, domestic)
-        prev_total = int(_run(f"SELECT COUNT(*) AS n FROM {SRC} WHERE {pw}", pp).iloc[0]["n"])
+        prev_total = int(
+            _run(f"SELECT COUNT(*) AS n FROM {SRC} WHERE {pw}", pp).iloc[0]["n"]
+        )
         if prev_total:
             yoy = (total - prev_total) / prev_total * 100
 
@@ -132,7 +174,9 @@ def get_hour_heatmap(year_range, districts=(), types=(), arrest=None, domestic=N
 
 
 @st.cache_data(ttl=3600, max_entries=64)
-def get_type_arrest_gap(year_range, districts=(), types=(), arrest=None, domestic=None, top_n=10):
+def get_type_arrest_gap(
+    year_range, districts=(), types=(), arrest=None, domestic=None, top_n=10
+):
     where, params = _where(year_range, districts, types, arrest, domestic)
     return _run(
         f"SELECT primary_type, COUNT(*) AS cases, AVG(arrest::INT) * 100 AS arrest_rate "
@@ -142,7 +186,9 @@ def get_type_arrest_gap(year_range, districts=(), types=(), arrest=None, domesti
 
 
 @st.cache_data(ttl=3600, max_entries=64)
-def get_daily_by_district(year_range, districts=(), types=(), arrest=None, domestic=None):
+def get_daily_by_district(
+    year_range, districts=(), types=(), arrest=None, domestic=None
+):
     where, params = _where(year_range, districts, types, arrest, domestic)
     return _run(
         f"SELECT CAST(date_trunc('day', datetime) AS DATE) AS day, district, COUNT(*) AS cases "
@@ -152,7 +198,9 @@ def get_daily_by_district(year_range, districts=(), types=(), arrest=None, domes
 
 
 @st.cache_data(ttl=3600, max_entries=64)
-def get_spatial_grid(year_range, districts=(), types=(), arrest=None, domestic=None, limit=5000):
+def get_spatial_grid(
+    year_range, districts=(), types=(), arrest=None, domestic=None, limit=5000
+):
     where, params = _where(year_range, districts, types, arrest, domestic)
     return _run(
         f"SELECT ROUND(latitude, 3) AS lat, ROUND(longitude, 3) AS lon, COUNT(*) AS cases "
@@ -162,7 +210,9 @@ def get_spatial_grid(year_range, districts=(), types=(), arrest=None, domestic=N
 
 
 @st.cache_data(ttl=3600, max_entries=64)
-def get_top_community(year_range, districts=(), types=(), arrest=None, domestic=None, top_n=10):
+def get_top_community(
+    year_range, districts=(), types=(), arrest=None, domestic=None, top_n=10
+):
     where, params = _where(year_range, districts, types, arrest, domestic)
     return _run(
         f"SELECT community_area, COUNT(*) AS cases FROM {SRC} "
@@ -173,7 +223,9 @@ def get_top_community(year_range, districts=(), types=(), arrest=None, domestic=
 
 
 @st.cache_data(ttl=3600, max_entries=64)
-def get_top_location(year_range, districts=(), types=(), arrest=None, domestic=None, top_n=10):
+def get_top_location(
+    year_range, districts=(), types=(), arrest=None, domestic=None, top_n=10
+):
     where, params = _where(year_range, districts, types, arrest, domestic)
     return _run(
         f"SELECT location_description, COUNT(*) AS cases FROM {SRC} "
