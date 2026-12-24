@@ -16,8 +16,8 @@ Dashboard analitik Big Data interaktif untuk mengeksplorasi pola kriminalitas Ko
 
 ## Tautan Produk Data
 
-* **Live Dashboard (Streamlit Cloud):** https://chicago-crime-abd.streamlit.app
-* **Dataset Bersih (Hugging Face):** https://huggingface.co/datasets/3cdiqolbu/chicago-crime-clean
+* **Live Dashboard (Streamlit Cloud):** [https://chicago-crime-abd.streamlit.app](https://chicago-crime-abd.streamlit.app)
+* **Dataset Bersih (Hugging Face):** [https://huggingface.co/datasets/3cdiqolbu/chicago-crime-clean](https://huggingface.co/datasets/3cdiqolbu/chicago-crime-clean)
 * **Video Demo (3–5 Menit):** *(Akan ditambahkan setelah sesi rekaman bersama)*
 
 ---
@@ -28,12 +28,12 @@ Identitas lengkap (nama, NIM, akun GitHub) tercantum di [`identitas.md`](identit
 
 | No | Nama | GitHub | Peran / Kontribusi Utama |
 |:--:|------|--------|--------------------------|
-| 1 | **Tricahyo Diqolbu** | `@3cdiqolbu` | **Lead Architect / Data Engineer, ML & DevOps Lead** — Pipeline ETL offline (Polars), partisi Parquet & hosting Hugging Face (`hf://`), integrasi query engine DuckDB, pipeline pelatihan model ML offline (`src/train.py`, `models/model_report.json`), unit test (`pytest`), CI/CD GitHub Actions (`ruff`, `pytest`), dan deployment Streamlit Cloud. |
-| 2 | **M. Rayhan Shaffarukhan Alkamaly** | `@rayhanalkamaly` | **Analytics, Query & UI Engineer** — Perancangan kueri analitik agregat, antarmuka Streamlit & konfigurasi tema (`.streamlit/config.toml`), 5 tab visualisasi interaktif (termasuk tab Model ML), perumusan 7 insight utama, audit grafik, serta dokumentasi kepatuhan UU PDP. |
+| 1 | **Tricahyo Diqolbu** | `@3cdiqolbu` | **Data Backend dan Repo & Deploy Maintainer** — Pipeline ETL offline (Polars), partisi Parquet & hosting Hugging Face (`hf://`), optimasi akses DuckDB, pipeline pelatihan model ML offline (`src/train.py`, `models/model_report.json`), unit test (`pytest`), CI/CD GitHub Actions (`ruff`, `pytest`, *keep-alive*), dan deployment Streamlit Cloud. |
+| 2 | **M. Rayhan Shaffarukhan Alkamaly** | `@rayhanalkamaly` | **Aplikasi Frontend** — Perancangan kueri analitik agregat, antarmuka Streamlit & konfigurasi tema (`.streamlit/config.toml`), 5 tab visualisasi interaktif (termasuk tab Model ML), perumusan 7 insight utama, audit grafik, serta dokumentasi etika data dan UU PDP. |
 
 ---
 
-## Arsitektur Data & Deployment
+## Arsitektur Data, Deploy & CI/CD
 
 Dokumen perancangan awal tersedia di [`docs/architecture.md`](docs/architecture.md). Alur data produk akhir berjalan sebagai berikut:
 
@@ -48,7 +48,7 @@ DuckDB In-Process Query Engine (partition pruning & agregasi langsung dari Parqu
         │
         ├──▶ Dashboard Streamlit (5 tab analitik + filter sidebar, seluruh output agregat)
         └──▶ Training Offline (src/train.py -> models/model_report.json)
-```
+
 
 ---
 
@@ -93,9 +93,9 @@ Pengolahan data mengacu pada prinsip UU No. 27 Tahun 2022 tentang Pelindungan Da
 - **Apakah menggunakan AI?** Ya.
 - **Alat yang digunakan:**
   - M. Rayhan Shaffarukhan Alkamaly: Claude (Anthropic).
-  - Tricahyo Diqolbu: [diisi Tricahyo].
+  - Tricahyo Diqolbu: Google Gemini.
 - **Komponen yang dibantu AI:**
   - Rayhan: kueri DuckDB (`src/queries.py`), filter sidebar, tab visualisasi dan narasi insight, tab model prediksi, draf dokumen arsitektur dan README, serta panduan Git dan deployment.
-  - Tricahyo: [diisi Tricahyo].
+  - Tricahyo: boilerplate pipeline ETL Polars, skrip pelatihan model ML (src/train.py) dan unit test (tests/test_model_report.py), debugging konfigurasi DuckDB/hf:// dan GitHub Actions CI, serta penyusunan dokumentasi arsitektur, evaluasi model, dan deployment pada README.md.
 - **Verifikasi:** hasil kueri diuji terhadap data penuh (8.014.867 baris) dan dicocokkan dengan angka pada dokumen arsitektur; tampilan diuji manual di dashboard.
 - **Komitmen Tim:** Seluruh anggota tim memahami sepenuhnya kode yang diserahkan dan bertanggung jawab penuh atas integritas serta fungsionalitas aplikasi saat evaluasi/presentasi.
