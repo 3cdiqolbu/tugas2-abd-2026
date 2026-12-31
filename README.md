@@ -18,7 +18,7 @@ Dashboard analitik Big Data interaktif untuk mengeksplorasi pola kriminalitas Ko
 
 * **Live Dashboard (Streamlit Cloud):** [https://chicago-crime-abd.streamlit.app](https://chicago-crime-abd.streamlit.app)
 * **Dataset Bersih (Hugging Face):** [https://huggingface.co/datasets/3cdiqolbu/chicago-crime-clean](https://huggingface.co/datasets/3cdiqolbu/chicago-crime-clean)
-* **Video Demo (3–5 Menit):** *(Akan ditambahkan setelah sesi rekaman bersama)*
+* **Video Demo (3–5 Menit):** *https://youtu.be/AwjPKc4G6so)*
 
 ---
 
